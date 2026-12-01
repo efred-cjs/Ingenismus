@@ -9,6 +9,8 @@ si la base de datos no es la predeterminada.
 import os
 import time
 import uuid
+import requests
+import re
 from pathlib import Path
 
 from flask import Flask, jsonify, request
@@ -29,6 +31,7 @@ SERVICE_ACCOUNT_FILE = Path(
 )
 HTTP_PORT = int(os.environ.get("HTTP_PORT", "5000"))
 HTTP_HOST = "0.0.0.0"
+VISION_API_KEY = os.environ.get("VISION_API_KEY", "")
 # La interfaz original consultaba las 300 lecturas más recientes.
 MAX_MEDICIONES = 300
 MODOS = {"simulado", "esp32"}
@@ -59,7 +62,7 @@ def estado():
     return jsonify({
         "estado": "activo",
         "base_datos": "Firebase Realtime Database",
-        "endpoints": ["/panel", "/modo", "/sesiones", "/mediciones"],
+        "endpoints": ["/panel", "/modo", "/sujetos", "/sesiones", "/mediciones", "/vision/predict"],
     })
 
 
@@ -450,6 +453,55 @@ def recibir_medicion():
         return jsonify({
             "error": "No se pudo guardar la medicion en Firebase"
         }), 503
+
+
+def obtener_url_vision():
+    """Consulta únicamente la configuración de visión, sin escribir en Firebase."""
+    inicializar_firebase()
+    configuracion = db.reference("configuracion/vision").get()
+    url = configuracion.get("url") if isinstance(configuracion, dict) else None
+    if not isinstance(url, str) or not re.fullmatch(
+        r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", url
+    ):
+        return None
+    return url
+
+
+@app.post("/vision/predict")
+def vision_predict():
+    """Envía un fotograma al túnel vigente registrado en Firebase."""
+    if not VISION_API_KEY:
+        return jsonify({"error": "La clave API de visión no está configurada."}), 503
+    archivo = request.files.get("file")
+    if archivo is None:
+        return jsonify({"error": "No se recibió una imagen en el campo 'file'."}), 400
+    if not archivo.mimetype or not archivo.mimetype.startswith("image/"):
+        return jsonify({"error": "El archivo enviado no es una imagen."}), 400
+    try:
+        url = obtener_url_vision()
+    except (FirebaseError, FileNotFoundError, GoogleAuthError, ValueError, requests.RequestException):
+        app.logger.exception("No se pudo consultar la configuración de visión.")
+        return jsonify({"error": "No se pudo consultar la configuración de visión."}), 503
+    if not url:
+        return jsonify({"error": "No hay una URL de visión válida en Firebase."}), 503
+    try:
+        respuesta = requests.post(
+            f"{url}/predict",
+            headers={"x-api-key": VISION_API_KEY, "accept": "application/json"},
+            files={"file": (archivo.filename or "fotograma.jpg", archivo.stream, archivo.mimetype)},
+            timeout=(5, 30),
+            allow_redirects=False,
+        )
+        if 300 <= respuesta.status_code < 400:
+            return jsonify({"error": "Redirección del servicio de visión rechazada."}), 502
+        try:
+            resultado = respuesta.json()
+        except ValueError:
+            return jsonify({"error": "El servicio de visión devolvió una respuesta no válida."}), 502
+        return jsonify(resultado), respuesta.status_code
+    except requests.RequestException:
+        app.logger.exception("Error al conectar con el servicio de visión.")
+        return jsonify({"error": "No fue posible conectar con el servicio de visión artificial."}), 502
 
 
 if __name__ == "__main__":

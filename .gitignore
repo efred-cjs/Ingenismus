@@ -12,3 +12,27 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 frontend/.env.local
+
+# Entornos virtuales de Python
+.venv/
+venv/
+
+# Configuración local de VS Code
+.vscode/
+
+# Archivos temporales de Python
+__pycache__/
+*.pyc
+
+# Credenciales privadas
+*serviceAccountKey*.json
+.env
+
+# Dependencias del frontend
+node_modules/
+
+# Archivos temporales de notebooks
+.ipynb_checkpoints/
+
+# Respaldos locales
+*_respaldo.py

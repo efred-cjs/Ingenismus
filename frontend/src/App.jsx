@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cambiarModo, cerrarSesion, iniciarSesion, obtenerPanel, crearSujeto, pausarSesion, reanudarSesion, obtenerMedicionesSesion, obtenerMedicionesSinSesion } from './services/mediciones';
 import GraficaLecturas from './components/GraficaLecturas';
+import CamaraPaciente from './components/CamaraPaciente';
 
 const vistas = [
   ['inicio', 'Inicio'], ['visualizacion', 'Visualización'], ['estadisticas', 'Estadísticas'],
@@ -19,13 +20,27 @@ function horaDe(medicion) {
   return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : 'Hora desconocida';
 }
 
-function VideoPage({ tipo, sesion, lecturas, modo, apiEstado, accionando, error, onIniciar, sujetos, sujetoId, onSujetoChange, edadNueva, onEdadChange, onCrearSujeto }) {
+function VideoPage({ tipo, sesion, lecturas, modo, apiEstado, accionando, error, onIniciar, sujetos, sujetoId, onSujetoChange, edadNueva, onEdadChange, onCrearSujeto, onPausar, onReanudar, onFinalizar }) {
   const promedio = tipo === 'promedio';
   const titulo = promedio ? 'Pacientes promedio' : 'Pacientes con TEA';
   const pruebaActiva = sesion?.prueba === tipo;
+  const enCurso = pruebaActiva && sesion.estado === 'activa' && apiEstado === 'conectado';
+  const videoRef = useRef(null);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (enCurso) video.play().catch(() => {});
+    else video.pause();
+    if (!pruebaActiva) video.currentTime = 0;
+  }, [enCurso, pruebaActiva, sesion?.id]);
   return <main className="page-content"><div className="page-heading"><p className="eyebrow">Prueba visual</p><h2>{titulo}</h2><p>Registra o selecciona el sujeto en esta prueba antes de comenzar.</p></div>
-    <section className="panel video-panel"><h3>{titulo}</h3><video controls preload="metadata" src="/videos/CaricaturaPruebas.mp4">Tu navegador no puede reproducir este video.</video>
-      {sesion ? <div className="session-actions"><p>Sujeto <code>{sesion.sujeto_id}</code> · sesión <code>{sesion.id}</code> · {sesion.edad} años · {sesion.modo === 'con_tea' ? 'Con TEA' : 'Sin TEA'} · fuente {sesion.tipo_fuente || modo} · estado {sesion.estado}{pruebaActiva ? ` · ${lecturas} lecturas recibidas` : ''}</p></div> : <>
+    <section className="panel video-panel"><h3>{titulo}</h3><video ref={videoRef} controls={enCurso} onPlay={(event) => { if (!enCurso) event.currentTarget.pause(); }} preload="metadata" src="/videos/CaricaturaPruebas.mp4">Tu navegador no puede reproducir este video.</video>
+      {sesion ? <div className="session-actions"><p>Sujeto <code>{sesion.sujeto_id}</code> · sesión <code>{sesion.id}</code> · {sesion.edad} años · {sesion.modo === 'con_tea' ? 'Con TEA' : 'Sin TEA'} · fuente {sesion.tipo_fuente || modo} · estado {sesion.estado}{pruebaActiva ? ` · ${lecturas} lecturas recibidas` : ''}</p>
+        {pruebaActiva ? <div className="test-controls">
+          {sesion.estado === 'pausada' ? <button className="secondary-button" disabled={accionando || apiEstado !== 'conectado'} onClick={onReanudar}>Reanudar prueba</button> : <button className="secondary-button" disabled={accionando || apiEstado !== 'conectado'} onClick={onPausar}>Pausar prueba</button>}
+          <button className="primary-button" disabled={accionando || apiEstado !== 'conectado'} onClick={onFinalizar}>Finalizar prueba</button>
+        </div> : <p>Hay una sesión abierta en otra prueba. Regresa a esa prueba o a Recolección para gestionarla.</p>}
+      </div> : <>
         <div className="subject-form"><h3>Registro del sujeto para iniciar</h3>
           <label htmlFor={`subject-select-${tipo}`}>Selecciona un sujeto existente</label>
           <select id={`subject-select-${tipo}`} value={sujetoId} disabled={accionando} onChange={(event) => onSujetoChange(event.target.value)}>
@@ -36,7 +51,9 @@ function VideoPage({ tipo, sesion, lecturas, modo, apiEstado, accionando, error,
         </div>
         <div className="test-controls"><button className="primary-button" disabled={accionando || apiEstado !== 'conectado' || !sujetoId} onClick={() => onIniciar(tipo)}>Iniciar prueba {promedio ? 'sin TEA' : 'con TEA'}</button><p>Fuente configurada: {modo === 'simulado' ? 'simulador' : 'ESP32'} · API/Firebase: {apiEstado}</p></div>
       </>}{error && <p className="connection-message" role="alert">{error}</p>}
-    </section></main>;
+    </section>
+    {pruebaActiva && <section className="panel"><CamaraPaciente key={sesion.id} tipo={tipo} activo={enCurso} /></section>}
+    </main>;
 }
 function App() {
   const [panel, setPanel] = useState({ mediciones: [], sesiones: [], modo: 'esp32', sesion_activa: null });
@@ -107,7 +124,6 @@ function App() {
 
 
   useEffect(() => {
-    document.querySelectorAll('video').forEach((video) => video.pause());
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [vista]);
 
@@ -209,7 +225,7 @@ function App() {
         <div className="status-grid">
           <Status label="Modo activo" value={modo === 'simulado' ? 'Simulación' : 'ESP32 real'} state="ok" />
           <Status label="Firebase" value={estadoTexto} state={apiEstado === 'conectado' ? 'ok' : 'warn'} />
-          <Status label="Visión artificial" value="No configurada" state="idle" />
+          <Status label="Visión artificial" value="Disponible durante la prueba (sin verificar)" state="idle" />
           <Status label={modo === 'simulado' ? 'Simulador' : 'ESP32'} value={datosRecientes ? 'Recibiendo lecturas' : 'Sin lecturas recientes'} state={datosRecientes ? 'ok' : 'warn'} />
         </div>
         <p className="updated-at">{actualizada ? `Última consulta: ${new Date(actualizada).toLocaleTimeString()}` : 'Consultando al backend…'}</p>
@@ -261,8 +277,8 @@ function App() {
 
     {vista === 'configuracion' && <main className="page-content"><div className="page-heading"><p className="eyebrow">Conexión</p><h2>Configuración</h2><p>La red Wi-Fi del ESP32 y Firebase se configuran en el backend y el firmware.</p></div><section className="panel config-list"><div><strong>Snapshot compartido</strong><code>GET /api/panel</code></div><div><strong>Cambio de modo</strong><code>PUT /api/modo</code></div><div><strong>Sesiones</strong><code>POST /api/sesiones · POST /api/sesiones/cerrar</code></div><div><strong>Proxy</strong><code>{import.meta.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:5000'}</code></div><div><strong>Base de datos</strong><code>Firebase Realtime Database</code></div></section></main>}
 
-    {vista === 'promedio' && <VideoPage tipo="promedio" sesion={activa} lecturas={lecturasPrueba} modo={modo} apiEstado={apiEstado} accionando={accionando} error={error} onIniciar={iniciarPrueba} sujetos={panel.sujetos || []} sujetoId={sujetoId} onSujetoChange={setSujetoId} edadNueva={edadNueva} onEdadChange={setEdadNueva} onCrearSujeto={registrarSujeto} />}
-    {vista === 'tea' && <VideoPage tipo="tea" sesion={activa} lecturas={lecturasPrueba} modo={modo} apiEstado={apiEstado} accionando={accionando} error={error} onIniciar={iniciarPrueba} sujetos={panel.sujetos || []} sujetoId={sujetoId} onSujetoChange={setSujetoId} edadNueva={edadNueva} onEdadChange={setEdadNueva} onCrearSujeto={registrarSujeto} />}
+    {vista === 'promedio' && <VideoPage tipo="promedio" sesion={activa} lecturas={lecturasPrueba} modo={modo} apiEstado={apiEstado} accionando={accionando} error={error} onIniciar={iniciarPrueba} sujetos={panel.sujetos || []} sujetoId={sujetoId} onSujetoChange={setSujetoId} edadNueva={edadNueva} onEdadChange={setEdadNueva} onCrearSujeto={registrarSujeto} onPausar={() => ejecutarAccion(pausarSesion)} onReanudar={() => ejecutarAccion(reanudarSesion)} onFinalizar={() => ejecutarAccion(cerrarSesion)} />}
+    {vista === 'tea' && <VideoPage tipo="tea" sesion={activa} lecturas={lecturasPrueba} modo={modo} apiEstado={apiEstado} accionando={accionando} error={error} onIniciar={iniciarPrueba} sujetos={panel.sujetos || []} sujetoId={sujetoId} onSujetoChange={setSujetoId} edadNueva={edadNueva} onEdadChange={setEdadNueva} onCrearSujeto={registrarSujeto} onPausar={() => ejecutarAccion(pausarSesion)} onReanudar={() => ejecutarAccion(reanudarSesion)} onFinalizar={() => ejecutarAccion(cerrarSesion)} />}
 
     <footer className="app-footer">Ingenismus · MPU6050 · Fuente: {modo === 'simulado' ? 'simulación' : 'ESP32 real'} · Firebase</footer>
   </div>;

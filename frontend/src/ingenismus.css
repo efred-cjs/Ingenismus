@@ -145,3 +145,35 @@ td { color: #c7d5e5; font-size: .82rem; }
   .list-block li { grid-template-columns: minmax(0, 1fr) auto; }
   .list-block li .tag { grid-column: 2; }
 }
+
+/* Controles de prueba y visión artificial */
+.video-panel { display: grid; gap: 14px; }
+.video-panel > video { margin-top: 0; object-fit: contain; }
+.video-panel .session-actions { align-items: center; }
+.session-actions .test-controls { margin-top: 0; }
+.session-actions .test-controls .primary-button { background: var(--coral); border-color: var(--coral); color: #07152b; box-shadow: none; }
+.session-actions .test-controls .primary-button:hover:not(:disabled) { background: #ff8985; }
+.secondary-button:disabled { opacity: .55; cursor: not-allowed; }
+.camara-paciente { display: grid; gap: 14px; min-width: 0; }
+.camara-encabezado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.camara-indicador { padding: 5px 10px; border-radius: 999px; background: #ffffff0b; color: var(--muted); font-size: .8rem; }
+.camara-indicador.activo { color: #b4dd9d; background: #436c343b; }
+.camara-contenedor { position: relative; width: min(100%, 480px); margin-inline: auto; }
+.camara-video { display: block; max-height: 360px; object-fit: contain; }
+.camara-contenedor.vista-oculta {position: absolute;width: 1px;height: 1px;overflow: hidden; opacity: 0; pointer-events: none;}
+.camara-informacion { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.camara-informacion p { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: #071a30ad; color: var(--muted); overflow-wrap: anywhere; font-size: .85rem; }
+.camara-informacion strong { color: #eaf3ff; }
+.camara-alertas { display: grid; gap: 10px; }
+.camara-alertas > p { margin: 0; color: var(--muted); }
+.camara-lista-alertas { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+.camara-alerta { padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--orange); border-radius: 10px; background: #071a30ad; overflow-wrap: anywhere; }
+.camara-alerta strong { font-size: .9rem; }
+.camara-alerta p { margin: 4px 0; color: var(--muted); font-size: .85rem; }
+.camara-alerta small, .camara-aviso { color: var(--muted); font-size: .76rem; }
+.camara-paciente > .secondary-button { justify-self: start; }
+@media (max-width: 680px) {
+  .camara-informacion { grid-template-columns: 1fr; }
+  .session-actions .test-controls { width: 100%; }
+  .session-actions .test-controls button { flex: 1 1 140px; }
+}
